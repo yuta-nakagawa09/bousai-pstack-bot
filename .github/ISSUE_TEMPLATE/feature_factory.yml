@@ -1,0 +1,41 @@
+name: "Factory Feature Request"
+description: "ソフトウェアファクトリー（AIエージェント + pstack）で機能追加・改善を依頼するテンプレート"
+title: "[feat]: "
+labels: ["factory", "enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: ゴール（ユーザー視点の振る舞い）
+      description: 誰が・何のために・どのような出力や体験を得られるようにしたいか
+      placeholder: 例: 停電時の備蓄チェックリストをワンクリックで絞り込めるようにする
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件（検証可能な事実）
+      description: テストや verify-bousai-bot で確認できる条件を箇条書きで記載
+      value: |
+        - [ ] `npm run factory:check` がパスすること
+        - [ ] `.agents/skills/verify-bousai-bot/scripts/verify.sh` がパスすること
+        - [ ] 新しい境界入力が Zod で検証されていること
+    validations:
+      required: true
+  - type: dropdown
+    id: pstack_playbook
+    attributes:
+      label: 推奨 pstack プレイブック
+      options:
+        - feature
+        - bug fix
+        - refactoring
+        - prototype
+        - perf
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 制約・非スコープ
+      description: 変更しない範囲や、無料LLM枠・公式ドメイン制約などの注意点

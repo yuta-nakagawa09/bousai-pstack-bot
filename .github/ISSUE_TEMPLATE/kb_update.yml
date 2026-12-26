@@ -1,0 +1,48 @@
+name: "Knowledge Base Update (.go.jp)"
+description: "公的オープン情報（kantei.go.jp / jma.go.jp / bousai.go.jp）のナレッジ追加・更新"
+title: "[kb]: "
+labels: ["factory", "knowledge-base"]
+body:
+  - type: input
+    id: source_url
+    attributes:
+      label: 一次情報 URL（https のみ・公式ドメイン）
+      description: 許可ドメインは www.kantei.go.jp / www.jma.go.jp / www.bousai.go.jp
+      placeholder: https://www.kantei.go.jp/jp/headline/bousai/...
+    validations:
+      required: true
+  - type: input
+    id: source_org
+    attributes:
+      label: 発行機関
+      placeholder: 首相官邸 / 気象庁 / 防災庁
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: カテゴリ
+      options:
+        - stockpile
+        - earthquake
+        - tsunami
+        - alert-level
+        - evacuation
+        - communication
+        - policy
+    validations:
+      required: true
+  - type: textarea
+    id: facts
+    attributes:
+      label: 追加・更新する一次情報の要点
+      description: 原文に基づいた事実のみを記載（推測・二次情報まとめは不可）
+    validations:
+      required: true
+  - type: input
+    id: verified_date
+    attributes:
+      label: 確認日（YYYY-MM-DD）
+      placeholder: "2026-12-26"
+    validations:
+      required: true
