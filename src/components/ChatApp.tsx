@@ -7,11 +7,13 @@ import {
   ExternalLink,
   Info,
   Loader2,
+  Search,
   Send,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
+import { filterKbEntries } from "@/lib/kb-filter";
 import type { Citation, KbCategory, KbEntry } from "@/lib/kb-schema";
 
 interface HealthInfo {
@@ -73,6 +75,7 @@ export function ChatApp() {
   const [kbOpen, setKbOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [kbCategory, setKbCategory] = useState<KbCategory | "all">("all");
+  const [kbQuery, setKbQuery] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -108,10 +111,10 @@ export function ChatApp() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const filteredKb =
-    kbCategory === "all"
-      ? kbEntries
-      : kbEntries.filter((entry) => entry.category === kbCategory);
+  const filteredKb = filterKbEntries(kbEntries, {
+    category: kbCategory,
+    query: kbQuery,
+  });
 
   async function submitQuestion(rawQuestion: string) {
     const question = rawQuestion.trim();
@@ -485,7 +488,7 @@ export function ChatApp() {
         </main>
 
         {kbOpen && (
-          <aside className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-xl lg:static lg:z-0 lg:w-96 lg:rounded-2xl lg:border lg:shadow-sm">
+          <aside className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-xl lg:sticky lg:top-20 lg:z-0 lg:max-h-[calc(100vh-6rem)] lg:w-96 lg:self-start lg:rounded-2xl lg:border lg:shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
@@ -503,6 +506,31 @@ export function ChatApp() {
               >
                 <X className="h-4 w-4" />
               </button>
+            </div>
+
+            <div className="border-b border-slate-200 px-4 py-2.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  data-testid="kb-search"
+                  aria-label="公開ナレッジを検索"
+                  value={kbQuery}
+                  onChange={(e) => setKbQuery(e.target.value)}
+                  placeholder="キーワードで絞り込み（例: 171, 備蓄, 津波）"
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 pr-8 pl-8 text-xs text-slate-900 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-200"
+                />
+                {kbQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setKbQuery("")}
+                    aria-label="検索キーワードをクリア"
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-1.5 border-b border-slate-200 px-4 py-2.5">
@@ -523,46 +551,52 @@ export function ChatApp() {
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
-              {filteredKb.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-semibold text-white">
-                      {entry.sourceOrg}
-                    </span>
-                    <span className="text-slate-500">
-                      {entry.categoryLabel} ・ {entry.verifiedDate}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    {entry.title}
-                  </h3>
-                  <p className="text-xs text-slate-600">{entry.summary}</p>
-                  <div className="flex items-center justify-between pt-1">
-                    <a
-                      href={entry.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
-                    >
-                      一次情報を見る
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setKbOpen(false);
-                        void submitQuestion(`${entry.title}について教えて`);
-                      }}
-                      className="text-xs font-medium text-slate-700 hover:text-emerald-800"
-                    >
-                      この項目を質問 →
-                    </button>
-                  </div>
+              {filteredKb.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-xs text-slate-600">
+                  該当する公開情報が見つかりませんでした。キーワードやカテゴリを変えてお試しください。
                 </div>
-              ))}
+              ) : (
+                filteredKb.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-semibold text-white">
+                        {entry.sourceOrg}
+                      </span>
+                      <span className="text-slate-500">
+                        {entry.categoryLabel} ・ {entry.verifiedDate}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {entry.title}
+                    </h3>
+                    <p className="text-xs text-slate-600">{entry.summary}</p>
+                    <div className="flex items-center justify-between pt-1">
+                      <a
+                        href={entry.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                      >
+                        一次情報を見る
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setKbOpen(false);
+                          void submitQuestion(`${entry.title}について教えて`);
+                        }}
+                        className="text-xs font-medium text-slate-700 hover:text-emerald-800"
+                      >
+                        この項目を質問 →
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </aside>
         )}
