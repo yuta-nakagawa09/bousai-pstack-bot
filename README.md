@@ -38,7 +38,7 @@ Vercel の Environment Variables に**いずれか1つ**を設定するだけで
 | --- | --- | --- | --- |
 | 1（推奨） | **Google Gemini API 無料枠**（クレカ不要） | `GOOGLE_GENERATIVE_AI_API_KEY` | `gemini-3.8-flash`（`GEMINI_MODEL` で変更可） |
 | 2 | **Groq 無料枠** | `GROQ_API_KEY` | `llama-3.3-70b-versatile`（`GROQ_MODEL` で変更可） |
-| 3 | **OpenRouter 無料モデル** | `OPENROUTER_API_KEY` | `meta-llama/llama-3.3-70b-instruct:free`（`OPENROUTER_MODEL` で変更可） |
+| 3 | **OpenRouter 無料モデル** | `OPENROUTER_API_KEY` | `openrouter/free`（`OPENROUTER_MODEL` で変更可） |
 | 4 | **APIキー不要フォールバック** | なし | `deterministic-rag-v1` |
 
 明示的に切り替えたい場合は `LLM_PROVIDER=gemini | groq | openrouter | local-rag` を設定できます。
