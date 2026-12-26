@@ -119,6 +119,20 @@ async function ask(question) {
   const kbData = await kbRes.json();
   assert(kbData.count === health.kbCount, "kb count mismatch between /api/kb and /api/health");
 
+  const kbSearchRes = await fetch(`${baseUrl}/api/kb?q=171`);
+  assert(kbSearchRes.status === 200, "GET /api/kb?q=171 failed");
+  const kbSearchData = await kbSearchRes.json();
+  const kbSearchMatch = kbSearchData.entries.some((e) => e.id === "kantei-safety-171");
+  assert(kbSearchMatch, "GET /api/kb?q=171 did not return kantei-safety-171");
+
+  const iconRes = await fetch(`${baseUrl}/icon.svg`);
+  assert(iconRes.status === 200, `GET /icon.svg returned ${iconRes.status}`);
+  const iconContentType = iconRes.headers.get("content-type") ?? "";
+  assert(
+    iconContentType.includes("image/svg+xml"),
+    `GET /icon.svg returned unexpected content-type: ${iconContentType}`,
+  );
+
   const badRes = await fetch(`${baseUrl}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -141,6 +155,8 @@ async function ask(question) {
     port,
     health,
     homeStatus: homeRes.status,
+    iconStatus: iconRes.status,
+    kbSearchMatch,
     invalidPayloadStatus: badRes.status,
     queries: [q1, q2, q3],
   };
