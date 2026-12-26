@@ -337,7 +337,7 @@ export function ChatApp() {
                     </code>{" "}
                     （既定モデル:{" "}
                     <code className="rounded bg-slate-100 px-1 py-0.5">
-                      meta-llama/llama-3.3-70b-instruct:free
+                      openrouter/free
                     </code>
                     ）
                   </li>

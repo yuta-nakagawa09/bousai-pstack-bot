@@ -4,7 +4,7 @@ import type { LanguageModel } from "ai";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 export const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
-export const DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
 
 export type ProviderMode = "gemini" | "groq" | "openrouter" | "local-rag";
 
