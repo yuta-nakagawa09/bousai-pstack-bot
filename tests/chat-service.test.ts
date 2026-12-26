@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import type { LanguageModelV4StreamPart, LanguageModelV4Usage } from "@ai-sdk/provider";
+import { createChatStreamResponse } from "@/lib/chat-service";
+import type { Citation } from "@/lib/kb-schema";
+
+type ParsedEvent =
+  | {
+      type: "meta";
+      mode: string;
+      model: string;
+      providerLabel: string;
+      citations: Citation[];
+      fallbackNotice?: string;
+    }
+  | { type: "delta"; text: string }
+  | { type: "done" };
+
+async function readNdjsonEvents(response: Response): Promise<ParsedEvent[]> {
+  const raw = await response.text();
+  return raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as ParsedEvent);
+}
+
+const ZERO_USAGE: LanguageModelV4Usage = {
+  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 12, text: 12, reasoning: 0 },
+};
+
+describe("createChatStreamResponse", () => {
+  it("returns HTTP 400 for invalid payloads", async () => {
+    const res1 = await createChatStreamResponse({ messages: [] });
+    expect(res1.status).toBe(400);
+
+    const res2 = await createChatStreamResponse({
+      messages: [{ role: "assistant", content: "hi" }],
+    });
+    expect(res2.status).toBe(400);
+  });
+
+  it("streams grounded facts and official citations in local-rag mode", async () => {
+    const response = await createChatStreamResponse(
+      {
+        messages: [
+          { role: "user", content: "飲料水は1人1日何リットル備蓄すればいい？" },
+        ],
+      },
+      {
+        provider: {
+          mode: "local-rag",
+          modelId: "deterministic-rag-v1",
+          label: "公開ナレッジ直接検索モード (APIキー不要)",
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const events = await readNdjsonEvents(response);
+    const meta = events.find((e) => e.type === "meta");
+    const fullText = events
+      .filter((e): e is Extract<ParsedEvent, { type: "delta" }> => e.type === "delta")
+      .map((e) => e.text)
+      .join("");
+
+    expect(meta?.mode).toBe("local-rag");
+    expect(meta?.citations.some((c) => c.sourceUrl.includes("kantei.go.jp"))).toBe(true);
+    expect(fullText).toContain("3リットル");
+    expect(events[events.length - 1]?.type).toBe("done");
+  });
+
+  it("streams Free LLM responses via Vercel AI SDK streamText", async () => {
+    const mockParts: LanguageModelV4StreamPart[] = [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "首相官邸の防災の手引きによると、" },
+      { type: "text-delta", id: "t1", delta: "飲料水は1人1日3リットルが目安です。" },
+      { type: "text-end", id: "t1" },
+      {
+        type: "finish",
+        usage: ZERO_USAGE,
+        finishReason: { unified: "stop", raw: "stop" },
+      },
+    ];
+
+    const mockModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: mockParts,
+        }),
+      }),
+    });
+
+    const response = await createChatStreamResponse(
+      {
+        messages: [{ role: "user", content: "飲料水の備蓄目安は？" }],
+      },
+      {
+        provider: {
+          mode: "gemini",
+          modelId: "gemini-3.8-flash",
+          label: "Google Gemini 無料枠",
+          createModel: () => mockModel,
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const events = await readNdjsonEvents(response);
+    const meta = events.find((e) => e.type === "meta");
+    const fullText = events
+      .filter((e): e is Extract<ParsedEvent, { type: "delta" }> => e.type === "delta")
+      .map((e) => e.text)
+      .join("");
+
+    expect(meta?.mode).toBe("gemini");
+    expect(meta?.fallbackNotice).toBeUndefined();
+    expect(meta?.citations.length).toBeGreaterThan(0);
+    expect(fullText).toBe(
+      "首相官邸の防災の手引きによると、飲料水は1人1日3リットルが目安です。",
+    );
+    expect(events[events.length - 1]?.type).toBe("done");
+  });
+
+  it("falls back to local-rag with notice when upstream Free LLM errors before output", async () => {
+    const errorParts: LanguageModelV4StreamPart[] = [
+      { type: "error", error: new Error("429 Too Many Requests") },
+    ];
+
+    const failingModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: errorParts,
+        }),
+      }),
+    });
+
+    const response = await createChatStreamResponse(
+      {
+        messages: [{ role: "user", content: "災害用伝言ダイヤル171とは？" }],
+      },
+      {
+        provider: {
+          mode: "gemini",
+          modelId: "gemini-3.8-flash",
+          label: "Google Gemini 無料枠",
+          createModel: () => failingModel,
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const events = await readNdjsonEvents(response);
+    const meta = events.find((e) => e.type === "meta");
+    const fullText = events
+      .filter((e): e is Extract<ParsedEvent, { type: "delta" }> => e.type === "delta")
+      .map((e) => e.text)
+      .join("");
+
+    expect(meta?.mode).toBe("local-rag");
+    expect(meta?.fallbackNotice).toBeTruthy();
+    expect(fullText).toContain("171");
+    expect(events[events.length - 1]?.type).toBe("done");
+  });
+});
