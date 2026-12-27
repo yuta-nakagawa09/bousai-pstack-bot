@@ -32,14 +32,56 @@ const ZERO_USAGE: LanguageModelV4Usage = {
 };
 
 describe("createChatStreamResponse", () => {
-  it("returns HTTP 400 for invalid payloads", async () => {
+  it("returns HTTP 400 without exposing schema issues for invalid or oversized payloads", async () => {
     const res1 = await createChatStreamResponse({ messages: [] });
     expect(res1.status).toBe(400);
+    const body1 = (await res1.json()) as Record<string, unknown>;
+    expect(body1.issues).toBeUndefined();
 
     const res2 = await createChatStreamResponse({
       messages: [{ role: "assistant", content: "hi" }],
     });
     expect(res2.status).toBe(400);
+
+    const res3 = await createChatStreamResponse({
+      messages: [
+        { role: "user", content: "あ".repeat(900) },
+        { role: "assistant", content: "い".repeat(900) },
+        { role: "user", content: "う".repeat(900) },
+        { role: "assistant", content: "え".repeat(900) },
+        { role: "user", content: "お".repeat(900) },
+      ],
+    });
+    expect(res3.status).toBe(400);
+  });
+
+  it("bypasses external LLM when no KB entry matches the query", async () => {
+    const mockModel = new MockLanguageModelV4({
+      doStream: async () => {
+        throw new Error("LLM must not be called for out-of-domain queries");
+      },
+    });
+
+    const response = await createChatStreamResponse(
+      {
+        messages: [{ role: "user", content: "今日のランチのおすすめパスタは？" }],
+      },
+      {
+        provider: {
+          mode: "openrouter",
+          modelId: "openrouter/free",
+          label: "OpenRouter 無料モデル",
+          createModel: () => mockModel,
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const events = await readNdjsonEvents(response);
+    const meta = events.find((e) => e.type === "meta");
+    expect(mockModel.doStreamCalls).toHaveLength(0);
+    expect(meta?.mode).toBe("local-rag");
+    expect(meta?.citations).toEqual([]);
   });
 
   it("streams grounded facts and official citations in local-rag mode", async () => {
