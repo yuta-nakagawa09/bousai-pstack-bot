@@ -73,6 +73,15 @@ function makeGroq(apiKey: string, env: EnvRecord): ProviderResolution {
   };
 }
 
+export function applyOpenRouterRequestTransform(
+  body: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...body,
+    reasoning: { effort: "low", exclude: true },
+  };
+}
+
 function makeOpenRouter(apiKey: string, env: EnvRecord): ProviderResolution {
   const modelId = readEnv(env, "OPENROUTER_MODEL") ?? DEFAULT_OPENROUTER_MODEL;
   return {
@@ -84,6 +93,11 @@ function makeOpenRouter(apiKey: string, env: EnvRecord): ProviderResolution {
         name: "openrouter",
         baseURL: "https://openrouter.ai/api/v1",
         apiKey,
+        headers: {
+          "HTTP-Referer": "https://bousai-pstack-bot.vercel.app",
+          "X-Title": "Bousai Navi Bot",
+        },
+        transformRequestBody: applyOpenRouterRequestTransform,
       }).chatModel(modelId),
   };
 }
