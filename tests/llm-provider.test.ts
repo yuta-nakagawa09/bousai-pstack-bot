@@ -3,6 +3,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GROQ_MODEL,
   DEFAULT_OPENROUTER_MODEL,
+  applyOpenRouterRequestTransform,
   resolveProvider,
 } from "@/lib/llm-provider";
 
@@ -59,5 +60,21 @@ describe("resolveProvider", () => {
       GROQ_API_KEY: "q-key",
     });
     expect(missingKey.mode).toBe("local-rag");
+  });
+});
+
+describe("applyOpenRouterRequestTransform", () => {
+  it("caps reasoning effort to low and excludes reasoning text while preserving existing fields", () => {
+    const transformed = applyOpenRouterRequestTransform({
+      model: "openrouter/free",
+      max_tokens: 2048,
+      temperature: 0.2,
+    });
+    expect(transformed).toEqual({
+      model: "openrouter/free",
+      max_tokens: 2048,
+      temperature: 0.2,
+      reasoning: { effort: "low", exclude: true },
+    });
   });
 });

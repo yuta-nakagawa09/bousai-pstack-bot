@@ -206,4 +206,106 @@ describe("createChatStreamResponse", () => {
     expect(fullText).toContain("171");
     expect(events[events.length - 1]?.type).toBe("done");
   });
+
+  it("retries once when the first stream finishes empty (e.g. reasoning exhaustion) and succeeds on the second attempt", async () => {
+    const emptyLengthStream: LanguageModelV4StreamPart[] = [
+      {
+        type: "finish",
+        usage: ZERO_USAGE,
+        finishReason: { unified: "length", raw: "length" },
+      },
+    ];
+    const okStream: LanguageModelV4StreamPart[] = [
+      { type: "text-start", id: "t2" },
+      { type: "text-delta", id: "t2", delta: "災害用伝言ダイヤルは「171」に電話します。" },
+      { type: "text-end", id: "t2" },
+      {
+        type: "finish",
+        usage: ZERO_USAGE,
+        finishReason: { unified: "stop", raw: "stop" },
+      },
+    ];
+
+    let callIndex = 0;
+    const mockModel = new MockLanguageModelV4({
+      doStream: async () => {
+        callIndex += 1;
+        return {
+          stream: simulateReadableStream({
+            chunks: callIndex === 1 ? emptyLengthStream : okStream,
+          }),
+        };
+      },
+    });
+
+    const response = await createChatStreamResponse(
+      {
+        messages: [{ role: "user", content: "災害用伝言ダイヤル171の使い方は？" }],
+      },
+      {
+        provider: {
+          mode: "openrouter",
+          modelId: "openrouter/free",
+          label: "OpenRouter 無料モデル",
+          createModel: () => mockModel,
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const events = await readNdjsonEvents(response);
+    const meta = events.find((e) => e.type === "meta");
+    const fullText = events
+      .filter((e): e is Extract<ParsedEvent, { type: "delta" }> => e.type === "delta")
+      .map((e) => e.text)
+      .join("");
+
+    expect(mockModel.doStreamCalls).toHaveLength(2);
+    expect(meta?.mode).toBe("openrouter");
+    expect(meta?.fallbackNotice).toBeUndefined();
+    expect(fullText).toBe("災害用伝言ダイヤルは「171」に電話します。");
+  });
+
+  it("falls back to local-rag after two consecutive empty streams", async () => {
+    const emptyStream: LanguageModelV4StreamPart[] = [
+      {
+        type: "finish",
+        usage: ZERO_USAGE,
+        finishReason: { unified: "length", raw: "length" },
+      },
+    ];
+
+    const mockModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({ chunks: emptyStream }),
+      }),
+    });
+
+    const response = await createChatStreamResponse(
+      {
+        messages: [{ role: "user", content: "災害用伝言ダイヤル171の使い方は？" }],
+      },
+      {
+        provider: {
+          mode: "openrouter",
+          modelId: "openrouter/free",
+          label: "OpenRouter 無料モデル",
+          createModel: () => mockModel,
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const events = await readNdjsonEvents(response);
+    const meta = events.find((e) => e.type === "meta");
+    const fullText = events
+      .filter((e): e is Extract<ParsedEvent, { type: "delta" }> => e.type === "delta")
+      .map((e) => e.text)
+      .join("");
+
+    expect(mockModel.doStreamCalls).toHaveLength(2);
+    expect(meta?.mode).toBe("local-rag");
+    expect(meta?.fallbackNotice).toBeTruthy();
+    expect(fullText).toContain("171");
+  });
 });

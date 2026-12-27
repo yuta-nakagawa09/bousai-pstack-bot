@@ -13,6 +13,8 @@ export const MAX_MESSAGE_CHARS = 1000;
 export const MAX_MESSAGES_COUNT = 10;
 export const MAX_TOTAL_CHARS = 4000;
 export const MAX_LLM_HISTORY_MESSAGES = 6;
+export const LLM_MAX_OUTPUT_TOKENS = 2048;
+export const LLM_EMPTY_RETRY_ATTEMPTS = 2;
 
 export const ChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -214,36 +216,44 @@ export async function createChatStreamResponse(
       let emittedChars = 0;
 
       try {
-        const result = streamText({
-          model: provider.createModel(),
-          instructions: systemInstructions,
-          messages: llmMessages,
-          maxOutputTokens: 900,
-          temperature: 0.2,
-          onError({ error }) {
-            streamError = error;
-          },
-        });
-
         let sentMeta = false;
-        for await (const textDelta of result.textStream) {
-          if (!sentMeta) {
-            controller.enqueue(
-              encodeEvent(encoder, {
-                type: "meta",
-                mode: provider.mode,
-                model: provider.modelId,
-                providerLabel: provider.label,
-                citations,
-              }),
-            );
-            sentMeta = true;
+
+        for (let attempt = 1; attempt <= LLM_EMPTY_RETRY_ATTEMPTS; attempt += 1) {
+          streamError = null;
+          const result = streamText({
+            model: provider.createModel(),
+            instructions: systemInstructions,
+            messages: llmMessages,
+            maxOutputTokens: LLM_MAX_OUTPUT_TOKENS,
+            temperature: 0.2,
+            onError({ error }) {
+              streamError = error;
+            },
+          });
+
+          for await (const textDelta of result.textStream) {
+            if (!sentMeta) {
+              controller.enqueue(
+                encodeEvent(encoder, {
+                  type: "meta",
+                  mode: provider.mode,
+                  model: provider.modelId,
+                  providerLabel: provider.label,
+                  citations,
+                }),
+              );
+              sentMeta = true;
+            }
+            if (textDelta.length > 0) {
+              emittedChars += textDelta.length;
+              controller.enqueue(
+                encodeEvent(encoder, { type: "delta", text: textDelta }),
+              );
+            }
           }
-          if (textDelta.length > 0) {
-            emittedChars += textDelta.length;
-            controller.enqueue(
-              encodeEvent(encoder, { type: "delta", text: textDelta }),
-            );
+
+          if (emittedChars > 0 || streamError !== null) {
+            break;
           }
         }
 
