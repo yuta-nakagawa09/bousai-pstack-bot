@@ -125,6 +125,33 @@ try {
   // Skip git ls-files check when .git metadata is unavailable
 }
 
+const workflowsDir = path.join(rootDir, ".github", "workflows");
+const workflowFiles = collectFiles(workflowsDir).filter((filePath) =>
+  /\.ya?ml$/.test(filePath),
+);
+let checkedUsesCount = 0;
+
+for (const filePath of workflowFiles) {
+  const relPath = path.relative(rootDir, filePath);
+  const content = fs.readFileSync(filePath, "utf8");
+  const lines = content.split(/\r?\n/);
+
+  lines.forEach((line, index) => {
+    const match = /^\s*(?:-\s*)?uses:\s*([^\s#]+)/.exec(line);
+    if (!match || !match[1]) return;
+    checkedUsesCount += 1;
+    const actionRef = match[1].replace(/^["']|["']$/g, "");
+    if (!actionRef.startsWith("./") && !/@[0-9a-f]{40}$/.test(actionRef)) {
+      findings.push({
+        type: "unpinned-github-action",
+        rule: `action must be pinned to a 40-hex commit SHA: ${actionRef}`,
+        file: relPath,
+        line: index + 1,
+      });
+    }
+  });
+}
+
 if (findings.length > 0) {
   console.error(
     JSON.stringify({ status: "failed", findingsCount: findings.length, findings }, null, 2),
@@ -137,6 +164,8 @@ console.log(
     {
       status: "ok",
       scannedSourceFiles: sourceFiles.length,
+      scannedWorkflowFiles: workflowFiles.length,
+      checkedWorkflowActions: checkedUsesCount,
       requiredHeadersChecked: REQUIRED_HEADERS,
       findingsCount: 0,
     },

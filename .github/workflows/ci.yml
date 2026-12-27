@@ -41,7 +41,7 @@ jobs:
         run: npm run smoke
 
   security-gate:
-    name: audit · static security · dependency review
+    name: audit · static security · workflow pinning
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,11 +60,5 @@ jobs:
       - name: Run npm audit (high+)
         run: npm run security:audit
 
-      - name: Run static security check
+      - name: Run static security check (incl. workflow SHA pinning)
         run: npm run security:check
-
-      - name: Dependency Review (PR only)
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
