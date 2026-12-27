@@ -9,9 +9,11 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "validate:kb": "tsx scripts/validate-kb.ts",
+    "security:check": "node scripts/security-check.mjs",
+    "security:audit": "npm audit --audit-level=high",
     "test": "vitest run",
     "smoke": "node scripts/smoke-test.mjs",
-    "factory:check": "npm run validate:kb && npm run typecheck && npm run lint && npm run test && npm run build"
+    "factory:check": "npm run validate:kb && npm run security:check && npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.149",

@@ -284,7 +284,7 @@ export function ChatApp() {
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 sm:text-sm">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <p>
-              本ボットは平時の学習・確認用の公開情報ガイドです。実際の災害発生時は、お住まいの自治体の避難情報や気象庁の最新発表（テレビ・ラジオ・防災アプリ等）を最優先に行動してください。
+              本ボットは平時の学習・確認用の公開情報ガイドです。実際の災害発生時は、お住まいの自治体の避難情報や気象庁の最新発表（テレビ・ラジオ・防災アプリ等）を最優先に行動してください。無料LLM利用時は入力内容がサービス改善等に使われる場合があるため、個人情報・機密情報は送信しないでください。
             </p>
           </div>
 

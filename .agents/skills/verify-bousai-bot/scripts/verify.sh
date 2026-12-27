@@ -105,12 +105,19 @@ async function ask(question) {
 (async () => {
   const healthRes = await fetch(`${baseUrl}/api/health`);
   assert(healthRes.status === 200, "Doctor failed: /api/health");
+  assert(healthRes.headers.get("x-frame-options") === "DENY", "/api/health missing X-Frame-Options: DENY");
+  assert(healthRes.headers.get("x-content-type-options") === "nosniff", "/api/health missing nosniff");
   const health = await healthRes.json();
   assert(health.status === "ok", "health.status !== ok");
   assert(health.kbCount >= 10, `kbCount < 10 (${health.kbCount})`);
 
   const homeRes = await fetch(`${baseUrl}/`);
   assert(homeRes.status === 200, "GET / failed");
+  assert(homeRes.headers.get("x-frame-options") === "DENY", "GET / missing X-Frame-Options: DENY");
+  assert(homeRes.headers.get("x-content-type-options") === "nosniff", "GET / missing nosniff");
+  assert(Boolean(homeRes.headers.get("referrer-policy")), "GET / missing Referrer-Policy");
+  assert(Boolean(homeRes.headers.get("permissions-policy")), "GET / missing Permissions-Policy");
+  assert(Boolean(homeRes.headers.get("content-security-policy")), "GET / missing Content-Security-Policy");
   const homeHtml = await homeRes.text();
   assert(homeHtml.includes("防災ナビ Bot"), "GET / missing title");
 
@@ -125,6 +132,9 @@ async function ask(question) {
   const kbSearchMatch = kbSearchData.entries.some((e) => e.id === "kantei-safety-171");
   assert(kbSearchMatch, "GET /api/kb?q=171 did not return kantei-safety-171");
 
+  const longKbRes = await fetch(`${baseUrl}/api/kb?q=${"a".repeat(201)}`);
+  assert(longKbRes.status === 400, `Expected 400 for 201-char q, got ${longKbRes.status}`);
+
   const iconRes = await fetch(`${baseUrl}/icon.svg`);
   assert(iconRes.status === 200, `GET /icon.svg returned ${iconRes.status}`);
   const iconContentType = iconRes.headers.get("content-type") ?? "";
@@ -132,6 +142,20 @@ async function ask(question) {
     iconContentType.includes("image/svg+xml"),
     `GET /icon.svg returned unexpected content-type: ${iconContentType}`,
   );
+
+  const evilOriginRes = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "備蓄" }] }),
+  });
+  assert(evilOriginRes.status === 403, `Expected 403 for cross-origin, got ${evilOriginRes.status}`);
+
+  const oversizedRes = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "あ".repeat(6000) }] }),
+  });
+  assert(oversizedRes.status === 413, `Expected 413 for oversized body, got ${oversizedRes.status}`);
 
   const badRes = await fetch(`${baseUrl}/api/chat`, {
     method: "POST",
@@ -157,6 +181,12 @@ async function ask(question) {
     homeStatus: homeRes.status,
     iconStatus: iconRes.status,
     kbSearchMatch,
+    securityChecks: {
+      headersVerified: true,
+      kbQueryLengthStatus: longKbRes.status,
+      crossOriginStatus: evilOriginRes.status,
+      oversizedBodyStatus: oversizedRes.status,
+    },
     invalidPayloadStatus: badRes.status,
     queries: [q1, q2, q3],
   };

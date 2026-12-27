@@ -49,9 +49,11 @@ Issue (feature_factory / kb_update)
 | コマンド | 役割 |
 | --- | --- |
 | `npm run validate:kb` | 公開情報ナレッジの Zod 検証（公式ドメイン・重複・日付形式） |
+| `npm run security:check` | 静的セキュリティ監査（危険シンク・秘密情報・必須ヘッダー・`.env`混入） |
+| `npm run security:audit` | 依存パッケージ脆弱性チェック（`npm audit --audit-level=high`） |
 | `npm run typecheck` | strict TypeScript 型チェック |
 | `npm run lint` | ESLint チェック |
 | `npm run test` | Vitest 振る舞いテスト |
 | `npm run build` | Next.js 本番ビルド |
-| `npm run smoke` | 本番サーバーを起動し実 HTTP 疎通を検証して自動停止 |
-| `npm run factory:check` | 上記ゲート（validate:kb / typecheck / lint / test / build）を一括実行 |
+| `npm run smoke` | 本番サーバーを起動し実 HTTP 疎通・セキュリティヘッダー/境界を検証して自動停止 |
+| `npm run factory:check` | 上記ゲート（validate:kb / security:check / typecheck / lint / test / build）を一括実行 |

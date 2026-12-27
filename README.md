@@ -26,7 +26,8 @@ flowchart LR
 - **pstack 導入済み**: `.agents/plugins/pstack/` に `backnotprop/pstack`（MIT License）を同梱し、`AGENTS.md` / `CLAUDE.md` に開発ループと構造的制約を定義
 - **検証スキル同梱**: `.agents/skills/verify-bousai-bot/`（`SKILL.md` + `scripts/verify.sh` + `features/` 機能マップ）
 - **決定論的ゲート**: `scripts/validate-kb.ts` により、許可された公式ドメイン（`www.kantei.go.jp`, `www.jma.go.jp`, `www.bousai.go.jp`）以外の URL や重複・必須項目漏れを自動ブロック
-- **GitHub Actions CI**: `.github/workflows/ci.yml` で PR / push 時に `npm run factory:check` と本番サーバー実疎通テスト（`npm run smoke`）を実行
+- **アプリ防御**: HTTP セキュリティヘッダー（CSP / `X-Frame-Options` / `nosniff` / `Referrer-Policy` / `Permissions-Policy`）、同一オリジン検証、レート制限（15 req/分）、ボディ上限（16KB）、範囲外クエリの LLM バイパス
+- **GitHub Actions CI/CD & セキュリティ**: `.github/workflows/ci.yml` で PR / push / 週次スケジュール時に `factory-gate`（`factory:check` + `smoke`）と `security-gate`（`npm audit` + `security:check` + ワークフローSHA固定検証）を実行し、`.github/workflows/codeql.yml`（CodeQL SAST）と `.github/dependabot.yml` で継続監視
 
 ---
 

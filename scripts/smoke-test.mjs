@@ -9,7 +9,7 @@ async function waitForHealth(timeoutMs = 30000) {
     try {
       const res = await fetch(`${baseUrl}/api/health`);
       if (res.ok) {
-        return await res.json();
+        return res;
       }
     } catch {
       // Server still booting
@@ -23,6 +23,29 @@ function assert(condition, message) {
   if (!condition) {
     throw new Error(`Smoke assertion failed: ${message}`);
   }
+}
+
+function assertSecurityHeaders(res, routeLabel) {
+  assert(
+    res.headers.get("x-frame-options") === "DENY",
+    `${routeLabel} missing X-Frame-Options: DENY`,
+  );
+  assert(
+    res.headers.get("x-content-type-options") === "nosniff",
+    `${routeLabel} missing X-Content-Type-Options: nosniff`,
+  );
+  assert(
+    Boolean(res.headers.get("referrer-policy")),
+    `${routeLabel} missing Referrer-Policy`,
+  );
+  assert(
+    Boolean(res.headers.get("permissions-policy")),
+    `${routeLabel} missing Permissions-Policy`,
+  );
+  assert(
+    Boolean(res.headers.get("content-security-policy")),
+    `${routeLabel} missing Content-Security-Policy`,
+  );
 }
 
 async function main() {
@@ -41,12 +64,15 @@ async function main() {
   });
 
   try {
-    const health = await waitForHealth();
+    const healthRes = await waitForHealth();
+    assertSecurityHeaders(healthRes, "GET /api/health");
+    const health = await healthRes.json();
     assert(health.status === "ok", "health.status should be ok");
     assert(health.kbCount >= 10, `expected kbCount >= 10, got ${health.kbCount}`);
 
     const homeRes = await fetch(`${baseUrl}/`);
     assert(homeRes.status === 200, `GET / returned ${homeRes.status}`);
+    assertSecurityHeaders(homeRes, "GET /");
     const homeHtml = await homeRes.text();
     assert(homeHtml.includes("防災ナビ Bot"), "GET / missing app title");
 
@@ -54,6 +80,39 @@ async function main() {
     assert(kbRes.status === 200, `GET /api/kb returned ${kbRes.status}`);
     const kbBody = await kbRes.json();
     assert(kbBody.count >= 1, "GET /api/kb?category=tsunami returned 0 entries");
+
+    const longKbRes = await fetch(`${baseUrl}/api/kb?q=${"a".repeat(201)}`);
+    assert(
+      longKbRes.status === 400,
+      `GET /api/kb with 201-char q expected 400, got ${longKbRes.status}`,
+    );
+
+    const evilOriginRes = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "備蓄" }],
+      }),
+    });
+    assert(
+      evilOriginRes.status === 403,
+      `POST /api/chat with cross-origin expected 403, got ${evilOriginRes.status}`,
+    );
+
+    const oversizedRes = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "あ".repeat(6000) }],
+      }),
+    });
+    assert(
+      oversizedRes.status === 413,
+      `POST /api/chat with >16KB body expected 413, got ${oversizedRes.status}`,
+    );
 
     const chatRes = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
@@ -87,6 +146,12 @@ async function main() {
           status: "ok",
           port,
           health,
+          securityChecks: {
+            headers: "ok",
+            kbQueryLength400: longKbRes.status,
+            crossOrigin403: evilOriginRes.status,
+            oversizedBody413: oversizedRes.status,
+          },
           tsunamiKbCount: kbBody.count,
           chatMode: meta.mode,
           citationsCount: meta.citations.length,
